@@ -234,3 +234,30 @@ export function IconMenu() {
     </Svg>
   )
 }
+
+export function IconTrash({ size = 16 }) {
+  return (
+    <Svg size={size}>
+      <path d="M3 6h18" />
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+    </Svg>
+  )
+}
+
+export function IconPause({ size = 16 }) {
+  return (
+    <Svg size={size}>
+      <rect x="6" y="4" width="4" height="16" rx="1" />
+      <rect x="14" y="4" width="4" height="16" rx="1" />
+    </Svg>
+  )
+}
+
+export function IconPlay({ size = 16 }) {
+  return (
+    <Svg size={size}>
+      <polygon points="5 3 19 12 5 21 5 3" />
+    </Svg>
+  )
+}

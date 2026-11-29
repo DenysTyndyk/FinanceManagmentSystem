@@ -84,4 +84,8 @@ export const api = {
   deleteLimit: (categoryId) => authed(`/finances/limits/${categoryId}`, { method: 'DELETE' }),
   reports: (month) =>
     authed(month ? `/finances/reports?month=${encodeURIComponent(month)}` : '/finances/reports'),
+  subscriptions: () => authed('/finances/subscriptions'),
+  createSubscription: (body) => authed('/finances/subscriptions', { method: 'POST', body }),
+  updateSubscription: (id, body) => authed(`/finances/subscriptions/${id}`, { method: 'PATCH', body }),
+  deleteSubscription: (id) => authed(`/finances/subscriptions/${id}`, { method: 'DELETE' }),
 }

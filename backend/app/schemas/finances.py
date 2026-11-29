@@ -4,6 +4,36 @@ from datetime import date
 from decimal import Decimal
 
 
+class SubscriptionItem(BaseModel):
+    id: int
+    title: str
+    amount: float
+    currency: str = "PLN"
+    category_id: int
+    category_name: str
+    category_slug: str
+    category_color: Optional[str] = None
+    billing_day: int
+    next_billing_date: date
+    is_active: bool
+
+
+class SubscriptionCreate(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    category_id: int
+    billing_day: int = Field(ge=1, le=31)
+    household_id: Optional[int] = None
+
+
+class SubscriptionUpdate(BaseModel):
+    title: Optional[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]] = None
+    amount: Optional[Decimal] = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    category_id: Optional[int] = None
+    billing_day: Optional[int] = Field(default=None, ge=1, le=31)
+    is_active: Optional[bool] = None
+
+
 class ExpenseCreate(BaseModel):
     amount: float
     currency: str = "PLN"

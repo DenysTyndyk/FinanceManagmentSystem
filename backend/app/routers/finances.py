@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from typing import Optional
 from app.database import get_db
 from app.models.category import Category, CategoryLimit
+from app.models.recurring_subscription import RecurringSubscription
 from app.models.transaction import Transaction
 from app.models.user import User
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -20,6 +21,9 @@ from app.schemas.finances import (
     GroupSettlement,
     LimitUpdate,
     ReportsData,
+    SubscriptionCreate,
+    SubscriptionItem,
+    SubscriptionUpdate,
     TransactionItem,
     CategoryLimitItem,
 )
@@ -33,6 +37,87 @@ POLISH_MONTH_SHORT = [
     "Sty", "Lut", "Mar", "Kwi", "Maj", "Cze",
     "Lip", "Sie", "Wrz", "Paź", "Lis", "Gru"
 ]
+POLISH_WEEKDAYS = ["Pon", "Wt", "Śr", "Czw", "Pt", "Sob", "Nd"]
+
+
+def get_billing_date_for_month(year: int, month: int, billing_day: int) -> date:
+    """Zwraca datę rozliczenia dla danego roku i miesiąca (dla dni 29-31 uwzględnia długość miesiąca)."""
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(billing_day, last_day))
+
+
+def get_next_month(year: int, month: int) -> tuple[int, int]:
+    """Zwraca kolejny rok i miesiąc."""
+    if month == 12:
+        return year + 1, 1
+    return year, month + 1
+
+
+def process_due_subscriptions(
+    db: Session,
+    user_id: Optional[int] = None,
+    as_of: Optional[date] = None,
+) -> list[Transaction]:
+    """Przetwarza zaległe i bieżące subskrypcje cykliczne.
+
+    Dla każdej aktywnej subskrypcji, której data rozliczenia minęła lub przypada dzisiaj,
+    tworzy wydatek w bazie (o ile wydatek za dany miesiąc jeszcze nie istnieje)
+    i aktualizuje next_billing_date na kolejny okres.
+    """
+    today = as_of or date.today()
+    query = db.query(RecurringSubscription).filter(
+        RecurringSubscription.is_active == True,
+        RecurringSubscription.next_billing_date <= today,
+    )
+    if user_id is not None:
+        query = query.filter(RecurringSubscription.user_id == user_id)
+
+    due_subs = query.all()
+    created_txs: list[Transaction] = []
+
+    for sub in due_subs:
+        while sub.next_billing_date <= today:
+            due_date = sub.next_billing_date
+            # Sprawdzenie, czy wydatek za ten miesiąc i rok już nie istnieje (zapobieganie duplikatom)
+            existing_tx = (
+                db.query(Transaction)
+                .filter(
+                    Transaction.recurring_subscription_id == sub.id,
+                    extract("year", Transaction.transaction_date) == due_date.year,
+                    extract("month", Transaction.transaction_date) == due_date.month,
+                    Transaction.deleted_at.is_(None),
+                )
+                .first()
+            )
+
+            if not existing_tx:
+                new_tx = Transaction(
+                    household_id=sub.household_id,
+                    user_id=sub.user_id,
+                    category_id=sub.category_id,
+                    amount=sub.amount,
+                    currency=sub.currency,
+                    type="Expense",
+                    base_amount=sub.amount,
+                    base_currency=sub.currency,
+                    exchange_rate=1,
+                    rate_date=due_date,
+                    transaction_date=due_date,
+                    description=sub.title,
+                    recurring_subscription_id=sub.id,
+                )
+                db.add(new_tx)
+                created_txs.append(new_tx)
+
+            # Przesunięcie daty kolejnego rozliczenia na kolejny miesiąc
+            next_y, next_m = get_next_month(due_date.year, due_date.month)
+            sub.next_billing_date = get_billing_date_for_month(next_y, next_m, sub.billing_day)
+
+    if created_txs or due_subs:
+        db.commit()
+
+    return created_txs
+
 POLISH_WEEKDAYS = ["Pon", "Wt", "Śr", "Czw", "Pt", "Sob", "Nd"]
 
 
@@ -50,6 +135,7 @@ def get_dashboard_data(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    process_due_subscriptions(db, user_id=current_user.id)
     today = date.today()
     current_year = today.year
     current_month = today.month
@@ -346,6 +432,7 @@ def list_expenses(
     current_user: User = Depends(get_current_user),
 ):
     """Wydatki użytkownika od najnowszych, opcjonalnie tylko z jednej kategorii."""
+    process_due_subscriptions(db, user_id=current_user.id)
     query = (
         db.query(Transaction, Category.name)
         .join(Category, Transaction.category_id == Category.id)
@@ -428,6 +515,7 @@ def get_reports_data(
     current_user: User = Depends(get_current_user),
 ):
     """Pobiera dane analityczne wydatków: dzienną listę do kalendarza/heatmapy oraz słupki wykresów."""
+    process_due_subscriptions(db, user_id=current_user.id)
     today = date.today()
     if month:
         try:
@@ -549,3 +637,275 @@ def get_reports_data(
         chart_month_bars=chart_month_bars,
         chart_week_bars=chart_week_bars,
     )
+
+
+@router.get("/subscriptions", response_model=list[SubscriptionItem])
+def list_subscriptions(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Zwraca listę subskrypcji użytkownika posortowaną według daty najbliższego rozliczenia."""
+    process_due_subscriptions(db, user_id=current_user.id)
+    rows = (
+        db.query(
+            RecurringSubscription,
+            Category.name.label("category_name"),
+            Category.slug.label("category_slug"),
+            Category.color.label("category_color"),
+        )
+        .join(Category, RecurringSubscription.category_id == Category.id)
+        .filter(RecurringSubscription.user_id == current_user.id)
+        .order_by(
+            RecurringSubscription.is_active.desc(),
+            RecurringSubscription.next_billing_date.asc(),
+            RecurringSubscription.id.asc(),
+        )
+        .all()
+    )
+    return [
+        SubscriptionItem(
+            id=sub.id,
+            title=sub.title,
+            amount=float(sub.amount),
+            currency=sub.currency,
+            category_id=sub.category_id,
+            category_name=cat_name,
+            category_slug=cat_slug,
+            category_color=cat_color,
+            billing_day=sub.billing_day,
+            next_billing_date=sub.next_billing_date,
+            is_active=sub.is_active,
+        )
+        for sub, cat_name, cat_slug, cat_color in rows
+    ]
+
+
+@router.post("/subscriptions", status_code=status.HTTP_201_CREATED, response_model=SubscriptionItem)
+def create_subscription(
+    payload: SubscriptionCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Tworzy nową subskrypcję.
+
+    Jeśli dzień rozliczenia w bieżącym miesiącu to dzisiaj, od razu tworzy wydatek
+    i ustala kolejne rozliczenie na kolejny miesiąc.
+    Jeśli dzień rozliczenia w tym miesiącu już minął, pierwsze rozliczenie nastąpi w kolejnym miesiącu.
+    """
+    cat = (
+        db.query(Category)
+        .filter(
+            Category.id == payload.category_id,
+            or_(
+                Category.is_system == True,
+                Category.user_id == current_user.id,
+            ),
+            Category.is_active == True,
+        )
+        .first()
+    )
+    if not cat:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Wybrana kategoria nie istnieje.")
+
+    household_id = payload.household_id or current_user.personal_household_id or 1
+    today = date.today()
+    this_month_due = get_billing_date_for_month(today.year, today.month, payload.billing_day)
+
+    should_charge_today = (this_month_due == today)
+    if this_month_due <= today:
+        next_y, next_m = get_next_month(today.year, today.month)
+        next_billing = get_billing_date_for_month(next_y, next_m, payload.billing_day)
+    else:
+        next_billing = this_month_due
+
+    new_sub = RecurringSubscription(
+        household_id=household_id,
+        user_id=current_user.id,
+        category_id=payload.category_id,
+        title=payload.title,
+        amount=payload.amount,
+        currency="PLN",
+        billing_day=payload.billing_day,
+        next_billing_date=next_billing,
+        is_active=True,
+    )
+    db.add(new_sub)
+    db.flush()
+
+    if should_charge_today:
+        new_tx = Transaction(
+            household_id=household_id,
+            user_id=current_user.id,
+            category_id=payload.category_id,
+            amount=payload.amount,
+            currency="PLN",
+            type="Expense",
+            base_amount=payload.amount,
+            base_currency="PLN",
+            exchange_rate=1,
+            rate_date=today,
+            transaction_date=today,
+            description=payload.title,
+            recurring_subscription_id=new_sub.id,
+        )
+        db.add(new_tx)
+
+    db.commit()
+    db.refresh(new_sub)
+
+    return SubscriptionItem(
+        id=new_sub.id,
+        title=new_sub.title,
+        amount=float(new_sub.amount),
+        currency=new_sub.currency,
+        category_id=new_sub.category_id,
+        category_name=cat.name,
+        category_slug=cat.slug,
+        category_color=cat.color,
+        billing_day=new_sub.billing_day,
+        next_billing_date=new_sub.next_billing_date,
+        is_active=new_sub.is_active,
+    )
+
+
+@router.patch("/subscriptions/{sub_id}", response_model=SubscriptionItem)
+def update_subscription(
+    sub_id: int,
+    payload: SubscriptionUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Aktualizuje istniejącą subskrypcję użytkownika (tytuł, kwotę, kategorię, dzień rozliczenia lub status)."""
+    sub = (
+        db.query(RecurringSubscription)
+        .filter(RecurringSubscription.id == sub_id, RecurringSubscription.user_id == current_user.id)
+        .first()
+    )
+    if not sub:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subskrypcja nie istnieje.")
+
+    if payload.title is not None:
+        sub.title = payload.title
+
+    if payload.amount is not None:
+        sub.amount = payload.amount
+
+    if payload.category_id is not None:
+        cat = (
+            db.query(Category)
+            .filter(
+                Category.id == payload.category_id,
+                or_(Category.is_system == True, Category.user_id == current_user.id),
+                Category.is_active == True,
+            )
+            .first()
+        )
+        if not cat:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Wybrana kategoria nie istnieje.")
+        sub.category_id = payload.category_id
+
+    today = date.today()
+
+    # Zmiana dnia rozliczenia
+    if payload.billing_day is not None and payload.billing_day != sub.billing_day:
+        sub.billing_day = payload.billing_day
+        charged_this_month = (
+            db.query(Transaction)
+            .filter(
+                Transaction.recurring_subscription_id == sub.id,
+                extract("year", Transaction.transaction_date) == today.year,
+                extract("month", Transaction.transaction_date) == today.month,
+                Transaction.deleted_at.is_(None),
+            )
+            .first()
+        )
+        this_month_due = get_billing_date_for_month(today.year, today.month, sub.billing_day)
+        if charged_this_month or this_month_due <= today:
+            next_y, next_m = get_next_month(today.year, today.month)
+            sub.next_billing_date = get_billing_date_for_month(next_y, next_m, sub.billing_day)
+        else:
+            sub.next_billing_date = this_month_due
+
+    # Zmiana statusu aktywności (wyłączenie / włączenie)
+    if payload.is_active is not None and payload.is_active != sub.is_active:
+        if payload.is_active:
+            sub.is_active = True
+            this_month_due = get_billing_date_for_month(today.year, today.month, sub.billing_day)
+            charged_this_month = (
+                db.query(Transaction)
+                .filter(
+                    Transaction.recurring_subscription_id == sub.id,
+                    extract("year", Transaction.transaction_date) == today.year,
+                    extract("month", Transaction.transaction_date) == today.month,
+                    Transaction.deleted_at.is_(None),
+                )
+                .first()
+            )
+            if charged_this_month or this_month_due < today:
+                next_y, next_m = get_next_month(today.year, today.month)
+                sub.next_billing_date = get_billing_date_for_month(next_y, next_m, sub.billing_day)
+            elif this_month_due == today:
+                new_tx = Transaction(
+                    household_id=sub.household_id,
+                    user_id=sub.user_id,
+                    category_id=sub.category_id,
+                    amount=sub.amount,
+                    currency="PLN",
+                    type="Expense",
+                    base_amount=sub.amount,
+                    base_currency="PLN",
+                    exchange_rate=1,
+                    rate_date=today,
+                    transaction_date=today,
+                    description=sub.title,
+                    recurring_subscription_id=sub.id,
+                )
+                db.add(new_tx)
+                next_y, next_m = get_next_month(today.year, today.month)
+                sub.next_billing_date = get_billing_date_for_month(next_y, next_m, sub.billing_day)
+            else:
+                sub.next_billing_date = this_month_due
+        else:
+            sub.is_active = False
+
+    db.commit()
+    db.refresh(sub)
+
+    cat = db.query(Category).filter(Category.id == sub.category_id).first()
+    return SubscriptionItem(
+        id=sub.id,
+        title=sub.title,
+        amount=float(sub.amount),
+        currency=sub.currency,
+        category_id=sub.category_id,
+        category_name=cat.name if cat else "",
+        category_slug=cat.slug if cat else "",
+        category_color=cat.color if cat else None,
+        billing_day=sub.billing_day,
+        next_billing_date=sub.next_billing_date,
+        is_active=sub.is_active,
+    )
+
+
+@router.delete("/subscriptions/{sub_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_subscription(
+    sub_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Usuwa subskrypcję użytkownika (wcześniejsze wydatki z tej subskrypcji zostają zachowane)."""
+    sub = (
+        db.query(RecurringSubscription)
+        .filter(RecurringSubscription.id == sub_id, RecurringSubscription.user_id == current_user.id)
+        .first()
+    )
+    if not sub:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subskrypcja nie istnieje.")
+
+    # Bezpieczne odpięcie wcześniejszych transakcji od usuniętej subskrypcji
+    db.query(Transaction).filter(Transaction.recurring_subscription_id == sub.id).update(
+        {"recurring_subscription_id": None}
+    )
+    db.delete(sub)
+    db.commit()
+
