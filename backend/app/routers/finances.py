@@ -13,6 +13,7 @@ from app.schemas.finances import (
     CategoryCreate,
     CategoryItem,
     ExpenseListItem,
+    CategoryShareItem,
     ChartBarItem,
     DailyReportItem,
     DashboardData,
@@ -534,7 +535,7 @@ def get_reports_data(
 
     # Pobranie wydatków użytkownika z wybranego miesiąca
     monthly_expenses = (
-        db.query(Transaction, Category.name.label("category_name"), Category.slug)
+        db.query(Transaction, Category.name.label("category_name"), Category.slug, Category.color)
         .join(Category, Transaction.category_id == Category.id)
         .filter(
             Transaction.user_id == current_user.id,
@@ -547,9 +548,12 @@ def get_reports_data(
         .all()
     )
 
-    # Grupowanie wydatków według dnia miesiąca
+    # Grupowanie wydatków według dnia miesiąca i według kategorii (te same wiersze co suma miesiąca)
     daily_map = {d: [] for d in range(1, num_days + 1)}
-    for tx, cat_name, cat_slug in monthly_expenses:
+    category_totals: dict[str, dict] = {}
+    for tx, cat_name, cat_slug, cat_color in monthly_expenses:
+        entry = category_totals.setdefault(cat_slug, {"name": cat_name, "color": cat_color, "amount": 0.0})
+        entry["amount"] += float(tx.amount)
         day_num = tx.transaction_date.day
         if 1 <= day_num <= num_days:
             daily_map[day_num].append(
@@ -629,6 +633,18 @@ def get_reports_data(
             )
         )
 
+    # Wydatki według kategorii (wykres kołowy i słupkowy), od największej sumy
+    categories = [
+        CategoryShareItem(
+            id=slug,
+            name=entry["name"],
+            color=entry["color"],
+            amount=round(entry["amount"], 2),
+            share=round(entry["amount"] / total_expenses * 100, 1) if total_expenses > 0 else 0.0,
+        )
+        for slug, entry in sorted(category_totals.items(), key=lambda item: item[1]["amount"], reverse=True)
+    ]
+
     return ReportsData(
         month=month_str,
         total_expenses=round(total_expenses, 2),
@@ -636,6 +652,7 @@ def get_reports_data(
         daily_expenses=daily_expenses,
         chart_month_bars=chart_month_bars,
         chart_week_bars=chart_week_bars,
+        categories=categories,
     )
 
 

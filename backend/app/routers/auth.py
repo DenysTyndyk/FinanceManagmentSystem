@@ -12,6 +12,8 @@ from app.schemas.auth import (
     EmailPayload,
     MessageResponse,
     PasswordResetPayload,
+    PreferencesResponse,
+    PreferencesUpdate,
     TokenPayload,
     TokenResponse,
     UserLogin,
@@ -370,4 +372,23 @@ def get_me(current_user: User = Depends(get_current_user), db: Session = Depends
       "birthDate": profile.date_of_birth if profile else None,
       "consentPersonal": profile.consent_personal_data if profile else False,
       "consentMarketing": profile.consent_marketing if profile else False,
+      "preferredChart": profile.preferred_chart if profile and profile.preferred_chart else "pie",
   }
+
+
+@router.patch("/me/preferences", response_model=PreferencesResponse)
+def update_preferences(
+    payload: PreferencesUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+  """Zapisuje preferencje użytkownika na koncie (obecnie: typ wykresu wydatków)."""
+  profile = db.query(UserProfile).filter(UserProfile.user_id == current_user.id).first()
+  if profile is None:
+    # Starsze konta mogą nie mieć profilu — tworzymy go przy pierwszym zapisie preferencji
+    profile = UserProfile(user_id=current_user.id)
+    db.add(profile)
+  profile.preferred_chart = payload.preferredChart
+  profile.updated_at = _now()
+  db.commit()
+  return {"preferredChart": payload.preferredChart}

@@ -320,7 +320,7 @@ export default function Dashboard({ firstName, onLogout }) {
 
             <p className="balance-value">
               <span>{totalParts.grouped}</span>
-              <span className="balance-cents">.{totalParts.cents}</span>
+              <span className="balance-cents">,{totalParts.cents}</span>
             </p>
 
             <p className="trend-row">

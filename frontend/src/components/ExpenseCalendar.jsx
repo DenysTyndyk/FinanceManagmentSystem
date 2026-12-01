@@ -171,7 +171,26 @@ export default function ExpenseCalendar({
 
   const selectedData = selectedDay ? dailyMap[selectedDay.date] || selectedDay : null
 
-  return (
+  // Podsumowanie miesiąca do panelu bocznego (widok pełny)
+  const monthSummary = useMemo(() => {
+    const days = activeData?.daily_expenses || []
+    const withExpenses = days.filter((d) => d.total_amount > 0)
+    const topDay = withExpenses.reduce((best, d) => (!best || d.total_amount > best.total_amount ? d : best), null)
+    return { total: activeData?.total_expenses || 0, activeDays: withExpenses.length, topDay }
+  }, [activeData])
+
+  // Progi kolorów heatmapy w kwotach (te same co w calculateHeatmapLevel: 25/50/75% najwyższego dnia)
+  const money = (value) => `${formatMoney(value, currency)} ${currency}`
+  const max = maxDailyExpense
+  const heatLegend = [
+    { level: 0, label: 'Brak wydatków', range: '' },
+    { level: 1, label: 'Niskie', range: max > 0 ? `do ${money(max * 0.25)}` : '' },
+    { level: 2, label: 'Średnie', range: max > 0 ? `${money(max * 0.25)} – ${money(max * 0.5)}` : '' },
+    { level: 3, label: 'Podwyższone', range: max > 0 ? `${money(max * 0.5)} – ${money(max * 0.75)}` : '' },
+    { level: 4, label: 'Wysokie', range: max > 0 ? `powyżej ${money(max * 0.75)}` : '' },
+  ]
+
+  const calendar = (
     <div className={`expense-calendar ${mini ? 'is-mini' : 'is-full'}`}>
       <div className="calendar-header">
         <div className="calendar-title-group">
@@ -256,7 +275,7 @@ export default function ExpenseCalendar({
                 <span className="day-number">{cell.day}</span>
                 {!mini && cell.totalAmount > 0 ? (
                   <span className="day-amount-badge">
-                    {Math.round(cell.totalAmount)}
+                    {formatMoney(cell.totalAmount, currency)}
                   </span>
                 ) : null}
 
@@ -287,36 +306,43 @@ export default function ExpenseCalendar({
         </div>
       </div>
 
-      {/* Legenda heatmapy */}
-      <div className="calendar-legend">
-        <span className="legend-label">Mniej</span>
-        <div className="legend-levels" aria-hidden="true">
-          <span className="legend-box heat-level-0" title="Brak wydatków" />
-          <span className="legend-box heat-level-1" title="Niski wydatek" />
-          <span className="legend-box heat-level-2" title="Średni wydatek" />
-          <span className="legend-box heat-level-3" title="Podwyższony wydatek" />
-          <span className="legend-box heat-level-4" title="Wysoki wydatek" />
-        </div>
-        <span className="legend-label">Więcej</span>
-      </div>
-
-      {/* Przycisk przejścia do raportów dla widoku mini */}
+      {/* Legenda heatmapy i przycisk przejścia do raportów (tylko widok mini; pełny ma legendę w panelu bocznym) */}
       {mini ? (
-        <button
-          type="button"
-          className="btn-outline cal-mini-link"
-          onClick={(e) => {
-            e.stopPropagation()
-            handleCardClick()
-          }}
-        >
-          Przejdź do raportów
-          <span aria-hidden="true"> ›</span>
-        </button>
+        <>
+          <div className="calendar-legend">
+            <span className="legend-label">Mniej</span>
+            <div className="legend-levels" aria-hidden="true">
+              {heatLegend.map((item) => (
+                <span key={item.level} className={`legend-box heat-level-${item.level}`} title={item.label} />
+              ))}
+            </div>
+            <span className="legend-label">Więcej</span>
+          </div>
+          <button
+            type="button"
+            className="btn-outline cal-mini-link"
+            onClick={(e) => {
+              e.stopPropagation()
+              handleCardClick()
+            }}
+          >
+            Przejdź do raportów
+            <span aria-hidden="true"> ›</span>
+          </button>
+        </>
       ) : null}
+    </div>
+  )
 
-      {/* Szczegóły klikniętego dnia (widok pełny) */}
-      {!mini && selectedData ? (
+  if (mini) return calendar
+
+  // Widok pełny: kalendarz po lewej, panel z legendą i szczegółami po prawej
+  return (
+    <div className="calendar-layout">
+      <article className="card calendar-main">{calendar}</article>
+
+      <aside className="card calendar-side">
+        {selectedData ? (
         <div className="day-details-card">
           <div className="day-details-header">
             <div>
@@ -324,7 +350,7 @@ export default function ExpenseCalendar({
                 Wydatki z dnia {selectedData.day} {MONTH_NAMES[monthIndex]} {year}
               </h3>
               <p className="day-details-sub">
-                Łącznie: <strong>{formatMoney(selectedData.totalAmount || 0, currency)} {currency}</strong>
+                Łącznie: <strong>{formatMoney(selectedData.total_amount ?? selectedData.totalAmount ?? 0, currency)} {currency}</strong>
               </p>
             </div>
             <button
@@ -355,7 +381,40 @@ export default function ExpenseCalendar({
             <p className="day-tx-empty">W tym dniu nie odnotowano żadnych wydatków.</p>
           )}
         </div>
-      ) : null}
+        ) : (
+          <div className="cal-summary">
+            <h3>Podsumowanie miesiąca</h3>
+            <dl>
+              <dt>Razem</dt>
+              <dd>{money(monthSummary.total)}</dd>
+              <dt>Dni z wydatkami</dt>
+              <dd>
+                {monthSummary.activeDays} z {daysInMonth}
+              </dd>
+              <dt>Najdroższy dzień</dt>
+              <dd>
+                {monthSummary.topDay
+                  ? `${monthSummary.topDay.day} ${MONTH_NAMES[monthIndex]} · ${money(monthSummary.topDay.total_amount)}`
+                  : '—'}
+              </dd>
+            </dl>
+            <p className="cal-summary-hint">Kliknij dzień w kalendarzu, aby zobaczyć jego wydatki.</p>
+          </div>
+        )}
+
+        <div className="cal-heat-legend">
+          <h3>Kolory dni</h3>
+          <ul>
+            {heatLegend.map((item) => (
+              <li key={item.level}>
+                <span className={`legend-box heat-level-${item.level}`} aria-hidden="true" />
+                <span>{item.label}</span>
+                <span className="cal-heat-range">{item.range}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
     </div>
   )
 }

@@ -43,7 +43,15 @@ function App() {
       <Route path="/" element={privatePage(<Dashboard firstName={user?.firstName} onLogout={handleLogout} />)} />
       <Route path="/wydatki" element={privatePage(<Expenses />)} />
       <Route path="/subskrypcje" element={privatePage(<Subscriptions />)} />
-      <Route path="/raporty" element={privatePage(<Reports />)} />
+      <Route
+        path="/raporty"
+        element={privatePage(
+          <Reports
+            preferredChart={user?.preferredChart}
+            onChartChange={(type) => setUser((current) => ({ ...current, preferredChart: type }))}
+          />,
+        )}
+      />
       <Route path="/logowanie" element={guestPage(<Login onLogin={setUser} />)} />
       <Route path="/rejestracja" element={guestPage(<Register />)} />
       <Route path="/zapomniane-haslo" element={guestPage(<ForgotPassword />)} />

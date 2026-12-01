@@ -66,6 +66,7 @@ export const api = {
     accessToken = null
   },
   me: () => authed('/auth/me'),
+  savePreferences: (body) => authed('/auth/me/preferences', { method: 'PATCH', body }),
   verifyEmail: (token) => request('/auth/verify-email', { method: 'POST', body: { token } }),
   resendVerification: (email) => request('/auth/resend-verification', { method: 'POST', body: { email } }),
   forgotPassword: (email) => request('/auth/forgot-password', { method: 'POST', body: { email } }),

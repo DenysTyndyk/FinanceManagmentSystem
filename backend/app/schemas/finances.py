@@ -132,6 +132,14 @@ class ChartBarItem(BaseModel):
     amount: float = 0.0
 
 
+class CategoryShareItem(BaseModel):
+    id: str  # Slug kategorii
+    name: str
+    color: Optional[str] = None  # Kolor #RRGGBB lub None (frontend dobiera wtedy kolor z palety)
+    amount: float  # Suma wydatków w kategorii w danym miesiącu
+    share: float  # Udział procentowy w sumie miesiąca (0-100)
+
+
 class ReportsData(BaseModel):
     month: str  # Format: YYYY-MM
     total_expenses: float
@@ -139,3 +147,4 @@ class ReportsData(BaseModel):
     daily_expenses: List[DailyReportItem]
     chart_month_bars: List[ChartBarItem]
     chart_week_bars: List[ChartBarItem]
+    categories: List[CategoryShareItem] = []  # Wydatki według kategorii, od największej sumy

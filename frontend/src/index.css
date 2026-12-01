@@ -494,6 +494,240 @@ a.linkish {
   font-size: 12px;
 }
 
+/* Raporty: personalizowane wykresy wydatków (F-12) */
+.chart-subtitle {
+  margin-top: 4px;
+  color: #667085;
+  font-size: 13px;
+}
+
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.chart-empty {
+  min-height: 176px;
+  display: grid;
+  place-items: center;
+  color: #667085;
+  font-size: 14px;
+  text-align: center;
+}
+
+.chart-error {
+  margin-top: 12px;
+  color: #ef4d5a;
+  font-size: 13px;
+}
+
+.pie-wrap {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.pie-svg {
+  width: 200px;
+  height: 200px;
+  flex: none;
+}
+
+/* Cienka biała przerwa między wycinkami — nawet bardzo mały udział jest widoczny jako osobny kawałek */
+.pie-slice {
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.pie-total-label {
+  fill: #98a2b3;
+  font-size: 12px;
+}
+
+.pie-total-value {
+  fill: #1c2434;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.chart-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chart-legend li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto 48px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legend-value,
+.hbar-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.legend-share {
+  color: #667085;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.hbar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hbar-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 160px) 1fr auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.hbar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hbar-track {
+  height: 14px;
+  border-radius: 999px;
+  background: #eef1f6;
+  overflow: hidden;
+}
+
+.hbar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.line-max {
+  color: #98a2b3;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.line-plot {
+  position: relative;
+  height: 176px;
+}
+
+.line-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.line-area {
+  fill: #e7eefc;
+}
+
+.line-path {
+  fill: none;
+  stroke: #3b6ff5;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.line-hover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: space-between;
+}
+
+.line-day {
+  position: relative;
+  width: 0;
+  flex: none;
+}
+
+.line-day::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -8px;
+  width: 16px;
+}
+
+.line-dot {
+  position: absolute;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  margin-bottom: -4px;
+  border-radius: 50%;
+  background: #3b6ff5;
+  border: 2px solid #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.line-day .bar-tip {
+  bottom: auto;
+  top: -6px;
+  transform: translate(-50%, -100%);
+}
+
+.line-day:hover .line-dot,
+.line-day:hover .bar-tip {
+  opacity: 1;
+}
+
+@media (max-width: 560px) {
+  .card-head:has(.chart-controls) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .chart-controls {
+    justify-content: flex-start;
+  }
+
+  .pie-wrap {
+    justify-content: center;
+  }
+
+  .chart-legend li {
+    grid-template-columns: 10px 1fr auto 42px;
+    font-size: 13px;
+  }
+}
+
 .linkish,
 .name-btn,
 .currency-btn,
@@ -1359,6 +1593,121 @@ a.linkish {
   height: 14px;
   border-radius: 3px;
   border: 1px solid transparent;
+}
+
+/* Widok pełny: kalendarz po lewej (~60%), panel boczny po prawej */
+.calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.expense-calendar.is-full .calendar-header {
+  margin-bottom: 12px;
+}
+
+.expense-calendar.is-full .calendar-weekdays,
+.expense-calendar.is-full .calendar-days-grid {
+  gap: 6px;
+}
+
+/* Niskie prostokątne komórki zamiast kwadratów rozciągniętych na całą szerokość */
+.expense-calendar.is-full .day-cell {
+  aspect-ratio: auto;
+  height: 48px;
+  border-radius: 8px;
+}
+
+.expense-calendar.is-full .day-amount-badge {
+  margin-top: 3px;
+}
+
+.calendar-side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.calendar-side h3 {
+  font-size: 15px;
+  font-weight: 650;
+  margin: 0 0 10px;
+  color: #1e293b;
+}
+
+.calendar-side .day-details-card {
+  margin-top: 0;
+}
+
+.calendar-side .day-tx-list {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.cal-summary dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.cal-summary dt {
+  color: #64748b;
+}
+
+.cal-summary dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-summary-hint {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.cal-heat-legend ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cal-heat-legend li {
+  display: grid;
+  grid-template-columns: 14px auto 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.cal-heat-range {
+  text-align: right;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .calendar-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .expense-calendar.is-full .day-cell {
+    height: 40px;
+  }
+
+  /* Na wąskim ekranie kwota nie mieści się w komórce — zostaje kolor i podpowiedź */
+  .expense-calendar.is-full .day-amount-badge {
+    display: none;
+  }
 }
 
 .cal-mini-link {

@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Optional
+from typing import Literal, Optional
 
 from app.security import validate_password_strength
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
@@ -76,3 +76,16 @@ class UserProfileResponse(BaseModel):
   birthDate: Optional[date] = None
   consentPersonal: bool = False
   consentMarketing: bool = False
+  preferredChart: str = "pie"
+
+
+# Dozwolone typy wykresu wydatków (user_profiles.preferred_chart)
+ChartType = Literal["pie", "bar", "line"]
+
+
+class PreferencesUpdate(BaseModel):
+  preferredChart: ChartType
+
+
+class PreferencesResponse(BaseModel):
+  preferredChart: ChartType
