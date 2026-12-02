@@ -1,0 +1,3 @@
+/auth/*      https://financemanagmentsystem.onrender.com/auth/:splat      200
+/finances/*  https://financemanagmentsystem.onrender.com/finances/:splat  200
+/*           /index.html                                                 200
