@@ -6,6 +6,7 @@ from app.models import category, household, receipt, recurring_subscription, ref
 from app.routers import auth, finances
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
 
 # Logi aplikacji (zdarzenia logowania, rejestracji, blokad) trafiają na stdout -> `docker compose logs backend`
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -14,6 +15,17 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Finance Management API", version="1.0.0")
+
+
+@app.on_event("startup")
+def on_startup():
+  """Przy starcie serwera sprawdza i dolicza zaległe subskrypcje cykliczne."""
+  try:
+    with Session(engine) as db:
+      finances.process_due_subscriptions(db)
+  except Exception as exc:
+    logging.getLogger("app.subscriptions").warning("Nie udało się rozliczyć subskrypcji na starcie: %s", exc)
+
 
 app.add_middleware(
     CORSMiddleware,

@@ -22,5 +22,11 @@ export function formatMoney(amountPln, currency, { signMode = 'minus' } = {}) {
   if (signMode === 'spaced') {
     prefix = amountPln > 0 ? '+ ' : '- '
   }
-  return `${prefix}${parts.grouped}.${parts.cents}`
+  // Polski zapis: spacja między tysiącami, przecinek przed groszami (np. 1 234,56)
+  return `${prefix}${parts.grouped},${parts.cents}`
+}
+
+// Procent z jednym miejscem po przecinku w polskim zapisie (np. 12,5)
+export function formatPercent(value) {
+  return String(value).replace('.', ',')
 }

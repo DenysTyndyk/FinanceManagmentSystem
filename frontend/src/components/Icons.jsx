@@ -114,10 +114,46 @@ export function IconPlus() {
   )
 }
 
+export function IconPencil() {
+  return (
+    <Svg size={14}>
+      <path d="M17 3a2.85 2.85 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+      <path d="m15 5 4 4" />
+    </Svg>
+  )
+}
+
 export function IconChevron() {
   return (
     <Svg size={14}>
       <path d="m6 9 6 6 6-6" />
+    </Svg>
+  )
+}
+
+export function IconChevronLeft({ size = 16 }) {
+  return (
+    <Svg size={size}>
+      <path d="m15 18-6-6 6-6" />
+    </Svg>
+  )
+}
+
+export function IconChevronRight({ size = 16 }) {
+  return (
+    <Svg size={size}>
+      <path d="m9 18 6-6-6-6" />
+    </Svg>
+  )
+}
+
+export function IconCalendar({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
     </Svg>
   )
 }
@@ -195,6 +231,33 @@ export function IconMenu() {
       <path d="M4 7h16" />
       <path d="M4 12h16" />
       <path d="M4 17h16" />
+    </Svg>
+  )
+}
+
+export function IconTrash({ size = 16 }) {
+  return (
+    <Svg size={size}>
+      <path d="M3 6h18" />
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+    </Svg>
+  )
+}
+
+export function IconPause({ size = 16 }) {
+  return (
+    <Svg size={size}>
+      <rect x="6" y="4" width="4" height="16" rx="1" />
+      <rect x="14" y="4" width="4" height="16" rx="1" />
+    </Svg>
+  )
+}
+
+export function IconPlay({ size = 16 }) {
+  return (
+    <Svg size={size}>
+      <polygon points="5 3 19 12 5 21 5 3" />
     </Svg>
   )
 }

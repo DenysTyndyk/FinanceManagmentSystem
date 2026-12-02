@@ -1,0 +1,42 @@
+# Sekrety i konfiguracje lokalne
+
+.env
+_.local
+_.pem
+\*.key
+
+# Środowiska, pakiety i cache (Python)
+
+.venv/
+**pycache**/
+\*.pyc
+.pytest_cache/
+
+# Zależności i wyniki budowania frontend (React/JS)
+
+node_modules/
+build/
+dist/
+dist-ssr/
+.next/
+
+# Foldery konfiguracyjne edytorów i systemowe
+
+.vscode/
+.idea/
+.DS_Store
+
+# Lokalne wolumeny bazy danych (PostgreSQL)
+
+pgdata/
+db-data/
+
+# Logi i pliki z danymi
+
+logs/
+_.log
+npm-debug.log_
+yarn-debug.log*
+pnpm-debug.log*
+_.csv
+_.pdf

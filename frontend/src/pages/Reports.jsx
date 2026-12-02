@@ -1,55 +1,79 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Sidebar from '../components/Sidebar'
+import ExpenseCalendar from '../components/ExpenseCalendar'
+import ExpenseCharts from '../components/ExpenseCharts'
+import { CHART_TYPES } from '../chartTypes'
 import { IconChevron, IconMenu } from '../components/Icons'
+import { api, errorMessage } from '../api'
 import { formatMoney } from '../format'
-
-const MONTH_BARS = [
-  { day: '1 Paź', weight: 42, solid: true },
-  { day: '3 Paź', weight: 70, solid: true },
-  { day: '5 Paź', weight: 36, solid: false },
-  { day: '8 Paź', weight: 96, solid: false },
-  { day: '10 Paź', weight: 86, solid: true },
-  { day: '12 Paź', weight: 74, solid: true },
-  { day: '15 Paź', weight: 24, solid: false },
-  { day: '17 Paź', weight: 64, solid: false },
-  { day: '19 Paź', weight: 100, solid: true },
-  { day: '22 Paź', weight: 58, solid: true },
-  { day: '24 Paź', weight: 30, solid: false },
-  { day: '26 Paź', weight: 76, solid: true },
-  { day: '28 Paź', weight: 28, solid: false },
-  { day: '31 Paź', weight: 54, solid: true },
-]
-
-const WEEK_BARS = [
-  { day: 'Pon', weight: 48, solid: true },
-  { day: 'Wt', weight: 76, solid: true },
-  { day: 'Śr', weight: 40, solid: false },
-  { day: 'Czw', weight: 92, solid: true },
-  { day: 'Pt', weight: 66, solid: true },
-  { day: 'Sob', weight: 28, solid: false },
-  { day: 'Nd', weight: 58, solid: true },
-]
 
 const CURRENCIES = ['PLN', 'EUR', 'USD']
 
-function barAmount(weight, weights, total) {
-  const sum = weights.reduce((acc, item) => acc + item, 0)
-  return Math.round((total * weight) / sum)
-}
+const POLISH_MONTH_SHORT = [
+  'Sty', 'Lut', 'Mar', 'Kwi', 'Maj', 'Cze',
+  'Lip', 'Sie', 'Wrz', 'Paź', 'Lis', 'Gru'
+]
 
-export default function Reports() {
+const POLISH_MONTH_FULL = [
+  'Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec',
+  'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'
+]
+
+const CHART_IDS = CHART_TYPES.map((chart) => chart.id)
+
+export default function Reports({ preferredChart, onChartChange }) {
   const [currency, setCurrency] = useState('PLN')
-  const [range, setRange] = useState('month')
   const [menu, setMenu] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [chartError, setChartError] = useState('')
+  const chartType = CHART_IDS.includes(preferredChart) ? preferredChart : 'pie'
 
-  const bars = range === 'month' ? MONTH_BARS : WEEK_BARS
-  const chartTotal = range === 'month' ? 3750 : 980
+  // Wybór miesiąca w formacie YYYY-MM
+  const [currentMonth, setCurrentMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [reportsData, setReportsData] = useState(null)
+  // Błąd zapamiętany razem z miesiącem — po zmianie miesiąca stary błąd sam przestaje być pokazywany
+  const [failedLoad, setFailedLoad] = useState({ month: null, message: '' })
+  const loadError = failedLoad.month === currentMonth ? failedLoad.message : ''
+
+  useEffect(() => {
+    let active = true
+    api.reports(currentMonth).then((res) => {
+      if (!active) return
+      if (res.ok) setReportsData(res.data)
+      else setFailedLoad({ month: currentMonth, message: errorMessage(res.data, 'Nie udało się pobrać wydatków.') })
+    })
+    return () => {
+      active = false
+    }
+  }, [currentMonth])
+
+  // Zmiana typu wykresu: od razu na ekranie, potem zapis na koncie (cofnięcie przy błędzie)
+  async function changeChartType(type) {
+    if (type === chartType) return
+    const previous = chartType
+    setChartError('')
+    onChartChange(type)
+    const res = await api.savePreferences({ preferredChart: type })
+    if (!res.ok) {
+      onChartChange(previous)
+      setChartError(errorMessage(res.data, 'Nie udało się zapisać typu wykresu.'))
+    }
+  }
+
+  const [yearStr, monthStr] = currentMonth.split('-')
+  const monthNum = parseInt(monthStr, 10) || 1
+  // Dane z poprzedniego miesiąca nie są pokazywane, dopóki nie przyjdą nowe
+  const chartData = reportsData?.month === currentMonth ? reportsData : null
 
   return (
     <div className="shell">
       {sidebarOpen ? (
-        <button type="button" className="scrim" aria-label="Zamknij menu" onClick={() => setSidebarOpen(false)} />
+        <button
+          type="button"
+          className="scrim"
+          aria-label="Zamknij menu"
+          onClick={() => setSidebarOpen(false)}
+        />
       ) : null}
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
@@ -74,8 +98,14 @@ export default function Reports() {
         <section className="grid-top" style={{ gridTemplateColumns: '1fr' }}>
           <article className="card">
             <div className="card-head">
-              <h2>Wydatki w czasie</h2>
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div>
+                <h2>Wydatki w miesiącu</h2>
+                <div className="chart-subtitle">
+                  {POLISH_MONTH_FULL[monthNum - 1]} {yearStr}
+                  {chartData ? ` · razem ${formatMoney(chartData.total_expenses, currency)} ${currency}` : ''}
+                </div>
+              </div>
+              <div className="chart-controls">
                 <div className="popover" data-popover-root>
                   <button
                     type="button"
@@ -106,58 +136,49 @@ export default function Reports() {
                     </div>
                   ) : null}
                 </div>
-                <div className="segment" role="tablist" aria-label="Zakres wykresu">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={range === 'week'}
-                    className={range === 'week' ? 'is-on' : ''}
-                    onClick={() => setRange('week')}
-                  >
-                    Tydzień
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={range === 'month'}
-                    className={range === 'month' ? 'is-on' : ''}
-                    onClick={() => setRange('month')}
-                  >
-                    Miesiąc
-                  </button>
+                <div className="segment" role="tablist" aria-label="Typ wykresu">
+                  {CHART_TYPES.map((chart) => (
+                    <button
+                      key={chart.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={chartType === chart.id}
+                      className={chartType === chart.id ? 'is-on' : ''}
+                      onClick={() => changeChartType(chart.id)}
+                    >
+                      {chart.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
 
-            <div className="chart" aria-hidden="true">
-              <div className="chart-plot">
-                {bars.map((bar) => {
-                  const amount = barAmount(
-                    bar.weight,
-                    bars.map((item) => item.weight),
-                    chartTotal,
-                  )
-                  return (
-                    <div key={bar.day} className="bar-col">
-                      <div
-                        className={`bar ${bar.solid ? 'is-solid' : 'is-pale'}`}
-                        style={{ height: `${bar.weight}%` }}
-                      >
-                        <span className="bar-tip">
-                          {bar.day} · {formatMoney(amount, currency)} {currency}
-                        </span>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-              <div className="chart-axis">
-                {(range === 'month' ? ['1 Paź', '15 Paź', '31 Paź'] : ['Pon', 'Czw', 'Nd']).map((label) => (
-                  <span key={label}>{label}</span>
-                ))}
-              </div>
+            {chartError ? <div className="chart-error" role="alert">{chartError}</div> : null}
+
+            <div className="chart">
+              {loadError ? (
+                <div className="chart-empty" role="alert">{loadError}</div>
+              ) : (
+                <ExpenseCharts
+                  type={chartType}
+                  data={chartData}
+                  currency={currency}
+                  monthLabel={POLISH_MONTH_SHORT[monthNum - 1]}
+                />
+              )}
             </div>
           </article>
+        </section>
+
+        {/* Kalendarz wydatków i heatmapa */}
+        <section className="reports-calendar-section" style={{ marginTop: 24 }}>
+          <ExpenseCalendar
+            month={currentMonth}
+            onMonthChange={setCurrentMonth}
+            data={reportsData}
+            currency={currency}
+            mini={false}
+          />
         </section>
       </main>
     </div>
